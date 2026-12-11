@@ -8,6 +8,7 @@
 
 #include "ayu/ayu_lang.h"
 #include "ayu/ayu_settings.h"
+#include "ayu/ayu_state.h"
 #include "ayu/ayu_ui_settings.h"
 #include "ayu/ayu_worker.h"
 #include "ayu/data/ayu_database.h"
@@ -46,6 +47,7 @@ void initUiSettings() {
 
 void initDatabase() {
 	AyuDatabase::initialize();
+	AyuState::loadAll();
 }
 
 void initWorker() {

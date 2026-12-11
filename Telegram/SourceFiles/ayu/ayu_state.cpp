@@ -7,6 +7,10 @@
 #include "ayu/ayu_state.h"
 
 #include "ayu/ayu_settings.h"
+#include "ayu/data/ayu_database.h"
+#include "ayu/utils/telegram_helpers.h"
+#include "data/data_peer_id.h"
+#include "main/main_session.h"
 
 namespace AyuState {
 
@@ -18,7 +22,15 @@ void hide(PeerId peerId, MsgId messageId) {
 }
 
 void hide(not_null<HistoryItem*> item) {
-	hide(item->history()->peer->id, item->id);
+	const auto peer = item->history()->peer;
+	hide(peer->id, item->id);
+
+	const ID userId = peer->session().userId().bare & PeerId::kChatTypeMask;
+	AyuDatabase::addHiddenMessage(
+		userId,
+		static_cast<ID>(peer->id.value),
+		getDialogIdFromPeer(peer),
+		item->id.bare);
 }
 
 bool isHidden(PeerId peerId, MsgId messageId) {
@@ -31,6 +43,13 @@ bool isHidden(PeerId peerId, MsgId messageId) {
 
 bool isHidden(not_null<HistoryItem*> item) {
 	return isHidden(item->history()->peer->id, item->id);
+}
+
+void loadAll() {
+	for (const auto &message : AyuDatabase::getAllHiddenMessages()) {
+		const auto peer = PeerId(PeerIdHelper(BareId(message.peerId)));
+		hiddenMessages[peer].insert(MsgId(message.messageId));
+	}
 }
 
 void setDisableGhostModeOnStoryClose(Main::Session *session) {

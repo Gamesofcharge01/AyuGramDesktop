@@ -146,6 +146,19 @@ auto storage = make_storage(
 		make_column("dialogId", &SpyMessageContentsRead::dialogId),
 		make_column("messageId", &SpyMessageContentsRead::messageId),
 		make_column("entityCreateDate", &SpyMessageContentsRead::entityCreateDate)
+	),
+	make_index("idx_hidden_message_userId_peerId_messageId",
+			   column<HiddenMessage>(&HiddenMessage::userId),
+			   column<HiddenMessage>(&HiddenMessage::peerId),
+			   column<HiddenMessage>(&HiddenMessage::messageId)),
+	make_table<HiddenMessage>(
+		"HiddenMessage",
+		make_column("fakeId", &HiddenMessage::fakeId, primary_key().autoincrement()),
+		make_column("userId", &HiddenMessage::userId),
+		make_column("peerId", &HiddenMessage::peerId),
+		make_column("dialogId", &HiddenMessage::dialogId),
+		make_column("messageId", &HiddenMessage::messageId),
+		make_column("entityCreateDate", &HiddenMessage::entityCreateDate)
 	)
 );
 
@@ -161,13 +174,25 @@ void migrateToV1(decltype(storage) &storage) {
 	}
 }
 
+void migrateToV2(decltype(storage) &) {
+	try {
+		// The HiddenMessage table and its index are created by sync_schema
+		// because they are part of the storage schema, so this migration only
+		// advances the tracked schema version.
+		LOG(("Migration to V2 successful."));
+	} catch (const std::exception &ex) {
+		LOG(("Migration to V2 failed: %1").arg(ex.what()));
+	}
+}
+
 }
 
 void runMigrations(decltype(storage) &storage) {
-	constexpr int kLatestVersion = 1;
+	constexpr int kLatestVersion = 2;
 
 	const std::map<int, Fn<void(decltype(storage) &)>> migrations = {
 		{1, AyuMigrations::migrateToV1},
+		{2, AyuMigrations::migrateToV2},
 	};
 
 	int currentVersion = 0;
@@ -624,6 +649,37 @@ bool hasPerDialogFilters() {
 	} catch (std::exception &ex) {
 		LOG(("Failed to check if there's any filters: %1").arg(ex.what()));
 		return false;
+	}
+}
+
+void addHiddenMessage(ID userId, ID peerId, ID dialogId, ID messageId) {
+	std::lock_guard lock(databaseMutex);
+	try {
+		storage.begin_transaction();
+		storage.insert(HiddenMessage{
+			.userId = userId,
+			.peerId = peerId,
+			.dialogId = dialogId,
+			.messageId = messageId,
+			.entityCreateDate = base::unixtime::now(),
+		});
+		storage.commit();
+	} catch (std::exception &ex) {
+		try {
+			storage.rollback();
+		} catch (...) {
+		}
+		LOG(("Failed to save hidden message: %1").arg(ex.what()));
+	}
+}
+
+std::vector<HiddenMessage> getAllHiddenMessages() {
+	std::lock_guard lock(databaseMutex);
+	try {
+		return storage.get_all<HiddenMessage>();
+	} catch (std::exception &ex) {
+		LOG(("Failed to get hidden messages: %1").arg(ex.what()));
+		return {};
 	}
 }
 

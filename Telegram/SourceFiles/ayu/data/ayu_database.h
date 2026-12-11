@@ -56,6 +56,9 @@ void deleteAllExclusions();
 bool hasFilters();
 bool hasPerDialogFilters();
 
+void addHiddenMessage(ID userId, ID peerId, ID dialogId, ID messageId);
+std::vector<HiddenMessage> getAllHiddenMessages();
+
 void moveCurrentDatabase();
 
 }

@@ -135,3 +135,14 @@ public:
 	int messageId;
 	int entityCreateDate;
 };
+
+class HiddenMessage
+{
+public:
+	ID fakeId;
+	ID userId;
+	ID peerId;
+	ID dialogId;
+	ID messageId;
+	int entityCreateDate;
+};
