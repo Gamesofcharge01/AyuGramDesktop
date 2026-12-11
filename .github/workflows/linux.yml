@@ -33,6 +33,18 @@ jobs:
         run: |
           docker pull ghcr.io/telegramdesktop/tdesktop/centos_env:latest
 
+      - name: Overlay ada onto build image
+        run: |
+          docker build -t tdesktop:centos_env-ada - <<'EOF'
+          FROM ghcr.io/telegramdesktop/tdesktop/centos_env:latest
+          USER root
+          RUN git clone -b v3.2.4 --depth=1 https://github.com/ada-url/ada.git /tmp/ada \
+           && cmake -B /tmp/ada/build /tmp/ada -DADA_TESTING=OFF -DADA_TOOLS=OFF -DADA_INCLUDE_URL_PATTERN=OFF \
+           && cmake --build /tmp/ada/build \
+           && cmake --install /tmp/ada/build \
+           && rm -rf /tmp/ada
+          EOF
+
       - name: Build
         env:
           TDESKTOP_API_ID: ${{ secrets.TDESKTOP_API_ID }}
@@ -43,7 +55,7 @@ jobs:
             -e HOME=/tmp \
             -e CONFIG=Release \
             -v "$PWD:/usr/src/tdesktop" \
-            ghcr.io/telegramdesktop/tdesktop/centos_env:latest \
+            tdesktop:centos_env-ada \
             /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
             -D TDESKTOP_API_ID="$TDESKTOP_API_ID" \
             -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH"
