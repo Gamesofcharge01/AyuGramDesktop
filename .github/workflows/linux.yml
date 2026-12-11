@@ -33,16 +33,50 @@ jobs:
         run: |
           docker pull ghcr.io/telegramdesktop/tdesktop/centos_env:latest
 
-      - name: Overlay ada onto build image
+      - name: Overlay fork dependencies onto build image
         run: |
-          docker build -t tdesktop:centos_env-ada - <<'EOF'
+          docker build -t tdesktop:centos_env-overlay - <<'EOF'
           FROM ghcr.io/telegramdesktop/tdesktop/centos_env:latest
           USER root
+
           RUN git clone -b v3.2.4 --depth=1 https://github.com/ada-url/ada.git /tmp/ada \
            && cmake -B /tmp/ada/build /tmp/ada -DADA_TESTING=OFF -DADA_TOOLS=OFF -DADA_INCLUDE_URL_PATTERN=OFF \
            && cmake --build /tmp/ada/build \
            && cmake --install /tmp/ada/build \
            && rm -rf /tmp/ada
+
+          RUN set -eux \
+           && export RUSTUP_HOME=/root/.rustup CARGO_HOME=/root/.cargo RUSTUP_TOOLCHAIN=1.96.1 PATH=/root/.cargo/bin:$PATH \
+           && wget -O /tmp/rustup-init.sh https://sh.rustup.rs \
+           && sh /tmp/rustup-init.sh -y --no-modify-path --profile minimal --default-toolchain 1.96.1 \
+           && rm /tmp/rustup-init.sh \
+           && git init /tmp/tlottie && cd /tmp/tlottie \
+           && git remote add origin https://github.com/dkaraush/tlottie.git \
+           && git fetch --depth=1 origin 31f1b542f88e7b4be9a01e749920d857535fc715 \
+           && git reset --hard FETCH_HEAD \
+           && git init /tmp/patches && cd /tmp/patches \
+           && git remote add origin https://github.com/desktop-app/patches.git \
+           && git fetch --depth=1 origin 519aaa084608fa6f9a2bfbd1959d133c44d94227 \
+           && git reset --hard FETCH_HEAD \
+           && cd /tmp/tlottie \
+           && git apply /tmp/patches/tlottie.patch \
+           && cargo rustc --lib --release --locked --features c-api --crate-type staticlib \
+                --target x86_64-unknown-linux-gnu -- --print native-static-libs \
+           && mkdir -p /usr/local/lib /usr/local/include/tlottie \
+           && objcopy --strip-debug target/x86_64-unknown-linux-gnu/release/libtlottie.a /usr/local/lib/libtlottie.a \
+           && cp include/tlottie.h /usr/local/include/tlottie/tlottie.h \
+           && cd / \
+           && rm -rf /tmp/tlottie /tmp/patches /root/.rustup /root/.cargo
+
+          RUN git init /tmp/tde2e && cd /tmp/tde2e \
+           && git remote add origin https://github.com/tdlib/td.git \
+           && git fetch --depth=1 origin 51743dfd01dff6179e2d8f7095729caa4e2222e9 \
+           && git reset --hard FETCH_HEAD \
+           && cmake -B /tmp/tde2e/build . -DTD_E2E_ONLY=ON \
+           && cmake --build /tmp/tde2e/build \
+           && cmake --install /tmp/tde2e/build \
+           && cd / \
+           && rm -rf /tmp/tde2e
           EOF
 
       - name: Build
@@ -55,7 +89,7 @@ jobs:
             -e HOME=/tmp \
             -e CONFIG=Release \
             -v "$PWD:/usr/src/tdesktop" \
-            tdesktop:centos_env-ada \
+            tdesktop:centos_env-overlay \
             /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
             -D TDESKTOP_API_ID="$TDESKTOP_API_ID" \
             -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH"
