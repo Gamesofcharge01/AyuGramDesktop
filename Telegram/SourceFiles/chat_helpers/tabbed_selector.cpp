@@ -10,6 +10,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/emoji_list_widget.h"
 #include "chat_helpers/stickers_list_widget.h"
 #include "chat_helpers/gifs_list_widget.h"
+#include "chat_helpers/local_videos_list_widget.h"
 #include "menu/menu_send.h"
 #include "ui/controls/swipe_handler.h"
 #include "ui/controls/tabbed_search.h"
@@ -391,10 +392,11 @@ TabbedSelector::TabbedSelector(
 , _tabs([&] {
 	std::vector<Tab> tabs;
 	if (full()) {
-		tabs.reserve(3);
+		tabs.reserve(4);
 		tabs.push_back(createTab(SelectorTab::Emoji, 0));
 		tabs.push_back(createTab(SelectorTab::Stickers, 1));
 		tabs.push_back(createTab(SelectorTab::Gifs, 2));
+		tabs.push_back(createTab(SelectorTab::Videos, 3));
 	} else if (mediaEditor()) {
 		tabs.reserve(2);
 		tabs.push_back(createTab(SelectorTab::Stickers, 0));
@@ -427,6 +429,7 @@ TabbedSelector::TabbedSelector(
 , _hasEmojiTab(ranges::contains(_tabs, SelectorTab::Emoji, &Tab::type))
 , _hasStickersTab(ranges::contains(_tabs, SelectorTab::Stickers, &Tab::type))
 , _hasGifsTab(ranges::contains(_tabs, SelectorTab::Gifs, &Tab::type))
+, _hasVideosTab(ranges::contains(_tabs, SelectorTab::Videos, &Tab::type))
 , _hasMasksTab(ranges::contains(_tabs, SelectorTab::Masks, &Tab::type))
 , _tabbed(_tabs.size() > 1) {
 	resize(st::emojiPanWidth, st::emojiPanMaxHeight);
@@ -687,6 +690,14 @@ TabbedSelector::Tab TabbedSelector::createTab(SelectorTab type, int index) {
 				.st = &_st,
 			});
 		}
+		case SelectorTab::Videos: {
+			using Descriptor = LocalVideosListDescriptor;
+			return object_ptr<LocalVideosListWidget>(this, Descriptor{
+				.show = _show,
+				.paused = paused,
+				.st = &_st,
+			});
+		}
 		case SelectorTab::Masks: {
 			using StickersMode = StickersListWidget::Mode;
 			using Descriptor = StickersListDescriptor;
@@ -726,6 +737,10 @@ bool TabbedSelector::hasStickersTab() const {
 
 bool TabbedSelector::hasGifsTab() const {
 	return _hasGifsTab;
+}
+
+bool TabbedSelector::hasVideosTab() const {
+	return _hasVideosTab;
 }
 
 bool TabbedSelector::hasMasksTab() const {
@@ -1302,6 +1317,8 @@ void TabbedSelector::fillTabsSliderSections() {
 				return tr::lng_switch_stickers;
 			case SelectorTab::Gifs:
 				return tr::lng_switch_gifs;
+			case SelectorTab::Videos:
+				return tr::lng_switch_videos;
 			case SelectorTab::Masks:
 				return tr::lng_switch_masks;
 			}
@@ -1416,6 +1433,13 @@ not_null<GifsListWidget*> TabbedSelector::gifs() const {
 
 	return static_cast<GifsListWidget*>(
 		getTab(indexByType(SelectorTab::Gifs))->widget());
+}
+
+not_null<LocalVideosListWidget*> TabbedSelector::localVideos() const {
+	Expects(hasVideosTab());
+
+	return static_cast<LocalVideosListWidget*>(
+		getTab(indexByType(SelectorTab::Videos))->widget());
 }
 
 not_null<StickersListWidget*> TabbedSelector::masks() const {

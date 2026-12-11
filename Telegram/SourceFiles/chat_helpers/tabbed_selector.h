@@ -50,12 +50,14 @@ class Show;
 class EmojiListWidget;
 class StickersListWidget;
 class GifsListWidget;
+class LocalVideosListWidget;
 enum class PauseReason;
 
 enum class SelectorTab {
 	Emoji,
 	Stickers,
 	Gifs,
+	Videos,
 	Masks,
 };
 
@@ -257,6 +259,7 @@ private:
 	bool hasEmojiTab() const;
 	bool hasStickersTab() const;
 	bool hasGifsTab() const;
+	bool hasVideosTab() const;
 	bool hasMasksTab() const;
 	Tab createTab(SelectorTab type, int index);
 
@@ -297,6 +300,7 @@ private:
 	not_null<EmojiListWidget*> emoji() const;
 	not_null<StickersListWidget*> stickers() const;
 	not_null<GifsListWidget*> gifs() const;
+	not_null<LocalVideosListWidget*> localVideos() const;
 	not_null<StickersListWidget*> masks() const;
 
 	void reinstallSwipe(not_null<Inner*> widget);
@@ -334,6 +338,7 @@ private:
 	const bool _hasEmojiTab;
 	const bool _hasStickersTab;
 	const bool _hasGifsTab;
+	const bool _hasVideosTab;
 	const bool _hasMasksTab;
 	const bool _tabbed;
 	bool _dropDown = false;

@@ -4772,6 +4772,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_switch_stickers" = "Stickers";
 "lng_switch_emoji" = "Emoji";
 "lng_switch_gifs" = "GIFs";
+"lng_switch_videos" = "Videos";
+"lng_local_videos_add" = "Add video";
+"lng_local_videos_empty" = "No videos yet. Tap Add to copy files.";
 "lng_switch_masks" = "Masks";
 "lng_stickers_featured_add" = "Add";
 "lng_stickers_featured_installed" = "Added";

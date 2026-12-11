@@ -765,7 +765,8 @@ void SessionSettings::addFromSerialized(const QByteArray &serialized) {
 	switch (uncheckedTab) {
 	case ChatHelpers::SelectorTab::Emoji:
 	case ChatHelpers::SelectorTab::Stickers:
-	case ChatHelpers::SelectorTab::Gifs: _selectorTab = uncheckedTab; break;
+	case ChatHelpers::SelectorTab::Gifs:
+	case ChatHelpers::SelectorTab::Videos: _selectorTab = uncheckedTab; break;
 	}
 	_groupStickersSectionHidden = std::move(groupStickersSectionHidden);
 	_groupEmojiSectionHidden = std::move(groupEmojiSectionHidden);
