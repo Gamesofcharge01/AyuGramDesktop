@@ -31,13 +31,13 @@ jobs:
 
       - name: Pull build image
         run: |
-          docker pull ghcr.io/telegramdesktop/tdesktop/centos_env:@sha256:f7650ac90e82c7222c5e56e0f7d9562fef68b4946d1a4f0588729b43fde20d1a
+          docker pull ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f7650ac90e82c7222c5e56e0f7d9562fef68b4946d1a4f0588729b43fde20d1a
 
 
       - name: Overlay fork dependencies onto build image
         run: |
           docker build -t tdesktop:centos_env-overlay - <<'EOF'
-          FROM ghcr.io/telegramdesktop/tdesktop/centos_env:@sha256:f7650ac90e82c7222c5e56e0f7d9562fef68b4946d1a4f0588729b43fde20d1a
+          FROM ghcr.io/telegramdesktop/tdesktop/centos_env@sha256:f7650ac90e82c7222c5e56e0f7d9562fef68b4946d1a4f0588729b43fde20d1a
 
           USER root
 
