@@ -8,8 +8,11 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "chat_helpers/local_videos_list_widget.h"
 
 #include "api/api_common.h"
+#include "apiwrap.h"
 #include "core/file_utilities.h"
 #include "data/data_peer.h"
+#include "data/data_session.h"
+#include "data/data_user.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
@@ -87,7 +90,7 @@ bool LocalVideosListWidget::ensureFolder() {
 
 void LocalVideosListWidget::scanFolder() {
 	_entries.clear();
-	const auto dir = QDir(videosPath());
+	auto dir = QDir(videosPath());
 	dir.setNameFilters({ u"*.mp4"_q, u"*.webm"_q, u"*.mov"_q });
 	dir.setSorting(QDir::Name | QDir::IgnoreCase);
 	for (const auto &info : dir.entryInfoList()) {
