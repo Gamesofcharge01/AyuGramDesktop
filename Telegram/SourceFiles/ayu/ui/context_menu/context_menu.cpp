@@ -22,17 +22,21 @@
 #include "ayu/ui/settings/filters/settings_filters_list.h"
 #include "ayu/utils/qt_key_modifiers_extended.h"
 #include "ayu/utils/telegram_helpers.h"
+#include "base/base_file_utilities.h"
 #include "base/call_delayed.h"
 #include "base/random.h"
 #include "base/unixtime.h"
+#include "core/file_utilities.h"
 #include "core/mime_type.h"
 #include "data/data_channel.h"
 #include "data/data_chat.h"
 #include "data/data_forum_topic.h"
+#include "data/data_media_types.h"
 #include "data/data_search_controller.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
 #include "history/history.h"
+#include "history/history_item.h"
 #include "history/history_item_components.h"
 #include "history/view/history_view_context_menu.h"
 #include "history/view/history_view_element.h"
@@ -42,10 +46,14 @@
 #include "styles/style_layers.h"
 #include "styles/style_menu_icons.h"
 #include "ui/boxes/confirm_box.h"
+#include "ui/toast/toast.h"
 #include "ui/widgets/popup_menu.h"
 #include "ui/widgets/menu/menu_add_action_callback_factory.h"
 #include "window/window_peer_menu.h"
 #include "window/window_session_controller.h"
+
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 
 namespace AyuUi {
 
@@ -539,6 +547,46 @@ void AddHideMessageAction(not_null<Ui::PopupMenu*> menu, HistoryItem *item) {
 			history->requestChatListMessage();
 		},
 		&st::menuIconClear);
+}
+
+void AddSaveToVideosAction(not_null<Ui::PopupMenu*> menu, HistoryItem *item) {
+	const auto media = item->media();
+	if (!media) {
+		return;
+	}
+	const auto document = media->document();
+	if (!document
+		|| !document->isVideoFile()
+		|| document->isGifv()
+		|| document->isVideoMessage()) {
+		return;
+	}
+	const auto dir = VideosPath();
+	const auto originalName = base::FileNameFromUserString(document->filename());
+	const auto name = (originalName.isEmpty()
+			|| QFileInfo(originalName).suffix().isEmpty())
+		? u"video.mp4"_q
+		: originalName;
+	const auto downloaded = document->filepath(true);
+	const auto alreadyDownloaded = !downloaded.isEmpty()
+		&& QFileInfo::exists(downloaded);
+	menu->addAction(
+		tr::lng_local_videos_save_menu(tr::now),
+		[=] {
+			if (!QDir().mkpath(dir)) {
+				return;
+			}
+			if (alreadyDownloaded) {
+				QFile::copy(
+					downloaded,
+					UniqueCopyPath(dir, downloaded));
+			} else {
+				const auto target = UniqueCopyPath(dir, name);
+				document->save(::Data::FileOrigin(item->fullId()), target);
+			}
+			Ui::Toast::Show(tr::lng_local_videos_saved(tr::now));
+		},
+		&st::menuIconDownload);
 }
 
 void AddUserMessagesAction(not_null<Ui::PopupMenu*> menu, HistoryItem *item) {

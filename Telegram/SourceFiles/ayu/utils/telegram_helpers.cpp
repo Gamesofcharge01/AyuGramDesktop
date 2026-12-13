@@ -45,6 +45,7 @@
 #include "main/main_account.h"
 #include "main/main_domain.h"
 #include "main/main_session.h"
+#include "settings.h"
 #include "styles/style_ayu_styles.h"
 #include "styles/style_info.h"
 #include "ui/emoji_config.h"
@@ -58,6 +59,8 @@
 #include <functional>
 #include <latch>
 #include <QTimer>
+#include <QtCore/QDir>
+#include <QtCore/QFileInfo>
 #include <QtCore/QJsonDocument>
 #include <QtCore/QJsonObject>
 
@@ -1606,4 +1609,26 @@ void applyGhostScheduling(
 		return;
 	}
 	applyGhostScheduling(session, action.options, delaySeconds);
+}
+
+QString VideosPath() {
+	return cWorkingDir() + u"tdata/custom_videos"_q;
+}
+
+QString UniqueCopyPath(const QString &dir, const QString &source) {
+	const auto info = QFileInfo(source);
+	const auto base = info.completeBaseName();
+	const auto ext = info.suffix();
+	const auto make = [&](int index) {
+		const auto suffix = ext.isEmpty() ? QString() : '.' + ext;
+		return (index == 0)
+			? dir + '/' + base + suffix
+			: dir + '/' + base + '_' + QString::number(index) + suffix;
+	};
+	auto index = 0;
+	auto candidate = make(index);
+	while (QFileInfo::exists(candidate)) {
+		candidate = make(++index);
+	}
+	return candidate;
 }

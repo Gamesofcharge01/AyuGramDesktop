@@ -60,6 +60,9 @@ ID getDialogIdFromPeer(not_null<PeerData*> peer);
 
 ID getBareID(not_null<PeerData*> peer);
 
+QString VideosPath();
+QString UniqueCopyPath(const QString &dir, const QString &source);
+
 bool isExteraPeer(ID peerId);
 bool isSupporterPeer(ID peerId);
 bool isCustomBadgePeer(ID peerId);

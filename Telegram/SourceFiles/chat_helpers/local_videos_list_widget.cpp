@@ -9,6 +9,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 
 #include "api/api_common.h"
 #include "apiwrap.h"
+#include "ayu/utils/telegram_helpers.h"
 #include "core/file_utilities.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
@@ -21,12 +22,15 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_media_prepare.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/painter.h"
+#include "ui/widgets/buttons.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h" // sendMediaPreviewSize.
 #include "styles/style_basic.h"
+#include "styles/style_widgets.h"
 #include "styles/style_window.h"
 
 #include <algorithm>
+#include <memory>
 
 #include <QtCore/QDir>
 #include <QtCore/QFile>
@@ -41,23 +45,30 @@ constexpr auto kPaddingLeft = 12;
 constexpr auto kRowHeight = 44;
 constexpr auto kIconSize = 32;
 
-QString uniqueCopyPath(const QString &dir, const QString &source) {
-	const auto info = QFileInfo(source);
-	const auto base = info.completeBaseName();
-	const auto ext = info.suffix();
-	const auto make = [&](int index) {
-		const auto suffix = ext.isEmpty() ? QString() : '.' + ext;
-		return (index == 0)
-			? dir + '/' + base + suffix
-			: dir + '/' + base + '_' + QString::number(index) + suffix;
-	};
-	auto index = 0;
-	auto candidate = make(index);
-	while (QFileInfo::exists(candidate)) {
-		candidate = make(++index);
+class LocalVideosFooter final : public TabbedSelector::InnerFooter {
+public:
+	LocalVideosFooter(
+		QWidget *parent,
+		const style::EmojiPan &st,
+		Fn<void()> chosen)
+	: InnerFooter(parent, st)
+	, _add(std::make_unique<Ui::RoundButton>(
+		this,
+		tr::lng_local_videos_add(),
+		st::defaultActiveButton)) {
+		_add->setClickedCallback(std::move(chosen));
 	}
-	return candidate;
-}
+
+protected:
+	void resizeEvent(QResizeEvent *e) override {
+		_add->setFullWidth(width());
+		_add->moveToLeft(0, 0);
+	}
+
+private:
+	std::unique_ptr<Ui::RoundButton> _add;
+
+};
 
 } // namespace
 
@@ -74,7 +85,7 @@ LocalVideosListWidget::LocalVideosListWidget(
 }
 
 QString LocalVideosListWidget::videosPath() const {
-	return cWorkingDir() + u"tdata/custom_videos"_q;
+	return VideosPath();
 }
 
 bool LocalVideosListWidget::ensureFolder() {
@@ -115,7 +126,9 @@ void LocalVideosListWidget::clearSelection() {
 }
 
 object_ptr<TabbedSelector::InnerFooter> LocalVideosListWidget::createFooter() {
-	return nullptr;
+	return object_ptr<LocalVideosFooter>(this, st(), [=] {
+		addFilesFromDialog();
+	});
 }
 
 TabbedSelector::InnerFooter *LocalVideosListWidget::getFooter() const {
@@ -123,8 +136,7 @@ TabbedSelector::InnerFooter *LocalVideosListWidget::getFooter() const {
 }
 
 int LocalVideosListWidget::countDesiredHeight(int newWidth) {
-	const auto rows = int(_entries.size()) + 1;
-	return kPaddingTop + rows * kRowHeight + kPaddingBottom;
+	return kPaddingTop + int(_entries.size()) * kRowHeight + kPaddingBottom;
 }
 
 int LocalVideosListWidget::rowAt(const QPoint &point) const {
@@ -132,8 +144,7 @@ int LocalVideosListWidget::rowAt(const QPoint &point) const {
 		return -1;
 	}
 	const auto row = (point.y() - kPaddingTop) / kRowHeight;
-	const auto rows = int(_entries.size()) + 1;
-	return (row >= 0 && row < rows) ? row : -1;
+	return (row >= 0 && row < int(_entries.size())) ? row : -1;
 }
 
 void LocalVideosListWidget::paintEvent(QPaintEvent *e) {
@@ -141,16 +152,14 @@ void LocalVideosListWidget::paintEvent(QPaintEvent *e) {
 	const auto clip = e->rect();
 	p.fillRect(clip, st::windowBg);
 
-	const auto rows = int(_entries.size()) + 1;
-
-	if (_folderMissing || rows == 1) {
+	if (_folderMissing || _entries.empty()) {
 		p.setPen(st::windowSubTextFg);
 		p.setFont(st::normalFont);
 		p.drawText(rect(), Qt::AlignCenter, tr::lng_local_videos_empty(tr::now));
 		return;
 	}
 
-	for (auto i = 0; i < rows; ++i) {
+	for (auto i = 0; i < int(_entries.size()); ++i) {
 		const auto top = kPaddingTop + i * kRowHeight;
 		const auto rowRect = QRect(0, top, width(), kRowHeight);
 		if (!rowRect.intersects(clip)) {
@@ -159,27 +168,21 @@ void LocalVideosListWidget::paintEvent(QPaintEvent *e) {
 		if (i == _hovered) {
 			p.fillRect(rowRect, st::windowBgOver);
 		}
-		if (i == 0) {
-			p.setPen(st::windowFg);
-			p.setFont(st::semiboldFont);
-			p.drawText(rowRect, Qt::AlignVCenter | Qt::AlignLeft, tr::lng_local_videos_add(tr::now));
-		} else {
-			const auto &entry = _entries[i - 1];
-			const auto iconRect = QRect(
-				kPaddingLeft,
-				top + (kRowHeight - kIconSize) / 2,
-				kIconSize,
-				kIconSize);
-			p.fillRect(iconRect, st::windowBoldFg);
-			p.setPen(st::windowFg);
-			p.setFont(st::normalFont);
-			const auto textRect = QRect(
-				kPaddingLeft + kIconSize + 10,
-				top,
-				std::max(width() - (kPaddingLeft + kIconSize + 10 + kPaddingLeft), 1),
-				kRowHeight);
-			p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, entry.name);
-		}
+		const auto &entry = _entries[i];
+		const auto iconRect = QRect(
+			kPaddingLeft,
+			top + (kRowHeight - kIconSize) / 2,
+			kIconSize,
+			kIconSize);
+		p.fillRect(iconRect, st::windowBoldFg);
+		p.setPen(st::windowFg);
+		p.setFont(st::normalFont);
+		const auto textRect = QRect(
+			kPaddingLeft + kIconSize + 10,
+			top,
+			std::max(width() - (kPaddingLeft + kIconSize + 10 + kPaddingLeft), 1),
+			kRowHeight);
+		p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, entry.name);
 	}
 }
 
@@ -200,11 +203,7 @@ void LocalVideosListWidget::mouseReleaseEvent(QMouseEvent *e) {
 	if (row < 0) {
 		return;
 	}
-	if (row == 0) {
-		addFilesFromDialog();
-	} else if (row - 1 < int(_entries.size())) {
-		sendVideo(_entries[row - 1].path);
-	}
+	sendVideo(_entries[row].path);
 }
 
 void LocalVideosListWidget::leaveEventHook(QEvent *e) {
@@ -225,7 +224,7 @@ void LocalVideosListWidget::addFilesFromDialog() {
 			}
 			const auto dir = videosPath();
 			for (const auto &path : result.paths) {
-				const auto target = uniqueCopyPath(dir, path);
+				const auto target = UniqueCopyPath(dir, path);
 				QFile::copy(path, target);
 			}
 			refreshRecent();
