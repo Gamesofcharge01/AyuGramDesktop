@@ -100,7 +100,7 @@ jobs:
             -e HOME=/tmp \
             -e CONFIG=Release \
             -e CCACHE_DIR=/tmp/.ccache \
-            -e CCACHE_DISABLE=false \
+            -e CCACHE_DISABLE=0 \
             -v "$PWD:/usr/src/tdesktop" \
             -v /tmp/.ccache:/tmp/.ccache \
             tdesktop:centos_env-overlay \
