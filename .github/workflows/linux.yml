@@ -97,13 +97,11 @@ jobs:
             -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH"
 
       - name: Strip binary
-        run: |
-          strip out/Release/Telegram
-          ls -lh out/Release/Telegram
+        run: strip out/Release/AyuGram
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: telegram-linux
-          path: out/Release/Telegram
-          if-no-files-found: error
+          name: AyuGram-linux-x64
+          path: out/Release/AyuGram
+
