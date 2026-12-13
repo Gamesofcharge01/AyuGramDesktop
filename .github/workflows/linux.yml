@@ -99,14 +99,12 @@ jobs:
             -u "$(id -u):$(id -g)" \
             -e HOME=/tmp \
             -e CONFIG=Release \
-            -e CCACHE_DIR=/tmp/.ccache \
-            -e CCACHE_DISABLE=0 \
+                        -e CCACHE_DIR=/tmp/.ccache \
             -v "$PWD:/usr/src/tdesktop" \
             -v /tmp/.ccache:/tmp/.ccache \
             tdesktop:centos_env-overlay \
-            /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh \
-            -D TDESKTOP_API_ID="$TDESKTOP_API_ID" \
-            -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH"
+            bash -c 'unset CCACHE_DISABLE && exec /usr/src/tdesktop/Telegram/build/docker/centos_env/build.sh -D TDESKTOP_API_ID="$TDESKTOP_API_ID" -D TDESKTOP_API_HASH="$TDESKTOP_API_HASH"'
+
 
       - name: Strip binary
         run: strip out/Release/AyuGram
