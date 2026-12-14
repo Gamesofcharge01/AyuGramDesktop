@@ -4777,6 +4777,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_local_videos_empty" = "No videos yet. Tap Add to copy files.";
 "lng_local_videos_save_menu" = "Save to Videos";
 "lng_local_videos_saved" = "Saved to Videos";
+"lng_local_videos_delete" = "Delete";
 "lng_switch_masks" = "Masks";
 "lng_stickers_featured_add" = "Add";
 "lng_stickers_featured_installed" = "Added";

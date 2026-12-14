@@ -10,10 +10,12 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "api/api_common.h"
 #include "apiwrap.h"
 #include "ayu/utils/telegram_helpers.h"
+#include "base/unique_qptr.h"
 #include "core/file_utilities.h"
 #include "data/data_peer.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "ffmpeg/ffmpeg_frame_generator.h"
 #include "history/history.h"
 #include "lang/lang_keys.h"
 #include "main/main_session.h"
@@ -22,12 +24,17 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "storage/storage_media_prepare.h"
 #include "ui/chat/attach/attach_prepare.h"
 #include "ui/painter.h"
+#include "ui/style/style_core.h"
 #include "ui/widgets/buttons.h"
+#include "ui/widgets/popup_menu.h"
 #include "window/window_session_controller.h"
 #include "styles/style_boxes.h" // sendMediaPreviewSize.
 #include "styles/style_basic.h"
+#include "styles/style_menu_icons.h"
 #include "styles/style_widgets.h"
 #include "styles/style_window.h"
+
+#include <crl/crl.h>
 
 #include <algorithm>
 #include <memory>
@@ -35,6 +42,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include <QtCore/QDir>
 #include <QtCore/QFile>
 #include <QtCore/QFileInfo>
+#include <QtGui/QContextMenuEvent>
+#include <QtGui/QPainter>
 
 namespace ChatHelpers {
 namespace {
@@ -44,6 +53,8 @@ constexpr auto kPaddingBottom = 8;
 constexpr auto kPaddingLeft = 12;
 constexpr auto kRowHeight = 44;
 constexpr auto kIconSize = 32;
+constexpr auto kThumbSize = 64;
+constexpr auto kDeleteButtonSize = 20;
 
 class LocalVideosFooter final : public TabbedSelector::InnerFooter {
 public:
@@ -105,7 +116,11 @@ void LocalVideosListWidget::scanFolder() {
 	dir.setNameFilters({ u"*.mp4"_q, u"*.webm"_q, u"*.mov"_q });
 	dir.setSorting(QDir::Name | QDir::IgnoreCase);
 	for (const auto &info : dir.entryInfoList()) {
-		_entries.push_back({ info.absoluteFilePath(), info.fileName() });
+		const auto path = info.absoluteFilePath();
+		_entries.push_back({ path, info.fileName() });
+		if (!_thumbnails.contains(path)) {
+			generateThumbnail(path);
+		}
 	}
 }
 
@@ -174,15 +189,29 @@ void LocalVideosListWidget::paintEvent(QPaintEvent *e) {
 			top + (kRowHeight - kIconSize) / 2,
 			kIconSize,
 			kIconSize);
-		p.fillRect(iconRect, st::windowBoldFg);
+		const auto it = _thumbnails.find(entry.path);
+		if (it != _thumbnails.end()) {
+			p.drawImage(iconRect, it->second);
+		} else {
+			p.fillRect(iconRect, st::windowBgOver);
+		}
 		p.setPen(st::windowFg);
 		p.setFont(st::normalFont);
 		const auto textRect = QRect(
 			kPaddingLeft + kIconSize + 10,
 			top,
-			std::max(width() - (kPaddingLeft + kIconSize + 10 + kPaddingLeft), 1),
+			std::max(width() - (kPaddingLeft + kIconSize + 10 + kPaddingLeft + kDeleteButtonSize), 1),
 			kRowHeight);
 		p.drawText(textRect, Qt::AlignVCenter | Qt::AlignLeft, entry.name);
+
+		const auto deleteRect = deleteButtonRect(i, top);
+		if (i == _deleteHovered) {
+			p.fillRect(deleteRect, st::windowBgOver);
+		}
+		st::menuIconDelete.paint(
+			p,
+			deleteRect.topLeft(),
+			width());
 	}
 }
 
@@ -192,11 +221,25 @@ void LocalVideosListWidget::mouseMoveEvent(QMouseEvent *e) {
 		_hovered = row;
 		update();
 	}
-	setCursor(row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+	auto deleteHovered = -1;
+	if (deleteButtonAt(e->pos(), &deleteHovered)) {
+		setCursor(Qt::PointingHandCursor);
+	} else {
+		setCursor(row >= 0 ? Qt::PointingHandCursor : Qt::ArrowCursor);
+	}
+	if (deleteHovered != _deleteHovered) {
+		_deleteHovered = deleteHovered;
+		update();
+	}
 }
 
 void LocalVideosListWidget::mouseReleaseEvent(QMouseEvent *e) {
 	if (e->button() != Qt::LeftButton) {
+		return;
+	}
+	auto deleteIndex = -1;
+	if (deleteButtonAt(e->pos(), &deleteIndex)) {
+		deleteVideo(deleteIndex);
 		return;
 	}
 	const auto row = rowAt(e->pos());
@@ -208,6 +251,7 @@ void LocalVideosListWidget::mouseReleaseEvent(QMouseEvent *e) {
 
 void LocalVideosListWidget::leaveEventHook(QEvent *e) {
 	_hovered = -1;
+	_deleteHovered = -1;
 	setCursor(Qt::ArrowCursor);
 	update();
 }
@@ -254,6 +298,99 @@ void LocalVideosListWidget::sendVideo(const QString &path) {
 		SendMediaType::Photo,
 		nullptr,
 		std::move(action));
+}
+
+void LocalVideosListWidget::deleteVideo(int index) {
+	if (index < 0 || index >= int(_entries.size())) {
+		return;
+	}
+	const auto &entry = _entries[index];
+	QFile::remove(entry.path);
+	_thumbnails.erase(entry.path);
+	_loadingThumbnails.erase(entry.path);
+	scanFolder();
+	update();
+}
+
+QRect LocalVideosListWidget::deleteButtonRect(int index, int rowTop) const {
+	return QRect(
+		width() - kPaddingLeft - kDeleteButtonSize,
+		rowTop + (kRowHeight - kDeleteButtonSize) / 2,
+		kDeleteButtonSize,
+		kDeleteButtonSize);
+}
+
+bool LocalVideosListWidget::deleteButtonAt(
+		const QPoint &point,
+		int *index) const {
+	const auto row = rowAt(point);
+	if (row < 0) {
+		return false;
+	}
+	const auto top = kPaddingTop + row * kRowHeight;
+	if (deleteButtonRect(row, top).contains(point)) {
+		*index = row;
+		return true;
+	}
+	return false;
+}
+
+void LocalVideosListWidget::generateThumbnail(const QString &path) {
+	if (!_loadingThumbnails.insert(path).second) {
+		return;
+	}
+	const auto dpr = style::DevicePixelRatio();
+	const auto size = kThumbSize * dpr;
+	crl::async([=] {
+		QFile file(path);
+		if (!file.open(QIODevice::ReadOnly)) {
+			return;
+		}
+		const auto bytes = file.readAll();
+		if (bytes.isEmpty()) {
+			return;
+		}
+		auto generator = std::make_unique<FFmpeg::FrameGenerator>(bytes);
+		auto frame = generator->renderNext(
+			{},
+			QSize(size, size),
+			Qt::KeepAspectRatio);
+		auto image = std::move(frame.image);
+		if (image.isNull()) {
+			return;
+		}
+		const auto scaled = image.scaled(
+			QSize(size, size),
+			Qt::KeepAspectRatio,
+			Qt::SmoothTransformation);
+		QImage result(size, size, QImage::Format_ARGB32_Premultiplied);
+		result.fill(Qt::transparent);
+		{
+			QPainter p(&result);
+			p.drawImage(
+				QPoint((size - scaled.width()) / 2, (size - scaled.height()) / 2),
+				scaled);
+		}
+		result.setDevicePixelRatio(dpr);
+		crl::on_main(this, [=, image = std::move(result)]() mutable {
+			_thumbnails[path] = std::move(image);
+			_loadingThumbnails.erase(path);
+			update();
+		});
+	});
+}
+
+void LocalVideosListWidget::contextMenuEvent(QContextMenuEvent *e) {
+	const auto index = rowAt(e->pos());
+	if (index < 0) {
+		return;
+	}
+	auto menu = base::make_unique_q<Ui::PopupMenu>(this);
+	menu->addAction(
+		tr::lng_local_videos_delete(tr::now),
+		[=] { deleteVideo(index); },
+		&st::menuIconDelete);
+	menu->popup(e->globalPos());
 }
 
 } // namespace ChatHelpers
